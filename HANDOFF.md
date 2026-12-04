@@ -1,6 +1,22 @@
 # FAS / safer-splat 固定交接文档
 
-## 当前阶段：第二篇底座隔离复现与源码审计完成；ActiveGAMER完成预算流程，GAVIS上游阻断
+## 当前阶段：GAVIS 非侵入兼容示例与两探针完成；存档无损，UQ 重建非逐位一致
+
+2026-12-04 20:31（北京时间），更新者Codex。承接正式默认分支 `1861e8ad338d06d0189e21f8c29d788baaa71089`，按用户授权在 `/disk2/zlab/paper2_active_gs/gavis_compat_run/` 完成两个薄运行桥接：官方安装包 `gavis_rasterization` 的内存别名、缺失 `scripts.scene_pipeline` 的 torch 模型存档/重载模块。通过 runpy 调用原 example.main，只内存重定向输出与加计时观察钩子，未修改 GAVIS 数学或原仓文件；不得称为“上游零桥接直接通过”。原GAVIS提交 `6bc386f338e1e2bc18e84d48d8a30848ddaca23b`、自定义扩展 `9fe5f62ddc8fd9b26e206da0bbb2a912d2d2a329`、vanilla dr_aa `9c5c2028f6fbee2be239bc4c9421ff894fe4fbe0` 均沿用，旧gtsam WHEEL/pip check限制保留。
+
+官方 Barboursville/partial：64训练视角、199查询视角、512×512；原7500步/SH3/depth初始化/不做depth监督/白背景/非随机背景/AABB margin0.1均保持。单次训练112.436s，最终581725 Gaussian；完整官方main163.852s（含GIF编码）。三个产物均已生成，GIF各199帧。首次GAVIS预处理3141.980ms，warmup642.092ms、64次SH合计47.601ms；热态UQ均值7.840ms/127.549FPS、RGB均值5.737ms/174.322FPS，不包含建模/预处理/GIF编码，不是SLAM或在线建图帧率。动态选择GPU0空闲24211MiB，线程限制2，2秒整卡采样峰值2510MiB（不是精确进程瞬态峰值）。
+
+**回环结论有限通过：指定7张量、3标量及6项元数据完全相同，RGB max_abs_diff=0；重新构建UQ max_abs_diff=2.288818359375e-05，零漂移未成立。** 首次零差异断言失败保留。另用同一个已载入模型两次新建可见性场、不再次存档，UQ差2.47955322265625e-05，实例内重复渲染差0；Gaussian参数相同，SH/fixed visibility有约1e-5级差，与官方CUDA visibility atomicAdd非确定浮点累加相符，未作指令级因果证明。诊断首次对相同背景opacity=-inf相减造成NaN/JSON错误，原stderr与脚本保留；仅修日志非有限值记账，未改模型。共三次受监控窗口189.675/24.891/29.509s，无重新训练；不能把最后exit0回填首次失败或UQ零差异门。
+
+探针A：同一trained模型、16/32/64视角前缀各独立重建，热进程load_model为386.172/671.402/1283.548ms，逐视角SH约0.75ms；后者依赖已取得transmittance，不是完整在线增量API成本。探针B：固定seed20261205，训练c2w世界平移各轴std0.02m、旋转向量各轴std1°，原模型/eval/AABB不变；199帧全部完成，预处理1286.541ms，UQ平均绝对变化0.230464、p95绝对0.984617；非零基线相对变化均值0.259085、p95 0.329505，固定原版p90阈值high区域平均IoU0.824827、质心平均移6.536像素。原始熵可负且有近零值，相对变化非置信度变化；4个精确零基线像素单列。两探针12.843s在240s预设范围内，不提供SLAM纠偏、UQ校准或安全保证。
+
+独立CPU产物复核PASS、验收标签 `LIMITED_NOT_ZERO_UQ`，无新渲染；全数B逐帧统计复算。175个原仓文件含数据前后hash一致、最终git status为空。旧 `REPRO_AND_AUDIT_REPORT.md` 与 `SHA256_EVIDENCE.json` 哈希分别仍为 `06244489d20f070f8154d30f6efb18cbd7d1c5298a5d30d5db113d680e9e7a90` / `3ff9ab85c1628b618ebd3e2a8c461e1a4167a784299b1fa414afc11dc65ed2af`。全部新路径/TMP/HOME/cache在disk2，新命令无disk1访问、Python写入审计0项；不冒称全共享盘系统调用监控。无sudo/snap、无他人进程干预；三科学进程均已退出，无后台、排队或自动重试。
+
+交付 `/disk2/zlab/paper2_active_gs/GAVIS_COMPAT_REPORT.md`，SHA256 `3da9b79c58333683f4d4ddec3b73bb352b8cfa487a9df1bd1c9b9b967fe457b6`；桌面仅新报告 `C:/Users/zlab/Desktop/REPORT/REPORT_GAVIS_COMPAT_CN.md`，回拷同hash。`gavis_compat_run/SHA256_GAVIS_COMPAT.json` 共52项，SHA256 `d61024de9c75a26601145fa0cf43a322212464b86593873b8e1173e7003f6c3a`，全项回验通过；含脚本/日志/输出/报告，不封印缓存或整个conda。原始结果、首次失败、provenance、checkpoint前后、独立audit、逐帧CSV均在新目录。只读封印复核 `seal.py --verify`；`verify_results.py` 复算会重新写本轮独审输出，应在副本运行以保持封印。
+
+本机隔离文档工作树/分支 `Documents/Codex/gavis-compat-20261204` / `codex/gavis-compat-20261204`；命名检查点 `codex/checkpoint-gavis-compat-20261204` 指向正式基点，原dirty保持（非dirty内容备份）。仅提交HANDOFF，不提交算法、数据或兼容脚本。当前任务结束；不自动补UQ确定性、不新增主动建图/SLAM研究或实验，后续需按用户新任务明确；生产F_CURRENT与第一篇全部冻结裁决不变。
+
+## 历史阶段：第二篇底座隔离复现与源码审计完成；ActiveGAMER完成预算流程，GAVIS上游阻断
 
 2026-12-04 20:01（北京时间），更新者Codex。承接正式默认分支 `452434cf42fa094cdd5ff61fe01ed3f88c9e809a`，执行用户附件中的 GAVIS / ActiveGAMER 官方最小复现与SLAM—规划只读审计。第一篇投稿内容裁决C、前缀质量证书和所有关闭范围保持原判；本轮不是CE-RV新算法或追加导航实验。
 
@@ -2974,6 +2990,7 @@ Trial23 通过是**原共享CPU函数的条件结果**。另外三条直连 FAIL
 ### 阶段更新记录
 
 - **2026-12-04 20:01 / Codex / 第二篇底座复现与审计**：ActiveGAMER office0一次2000步及官方评估完成，内部质量done未达、ATE失败与指标口径缺陷保留；GAVIS缺上游模块阻断，无伪造产物。镜像轨迹差异经授权明示，522源文件保护与2617封印回验通过；科学进程退出，生产和旧封存不变，仅更新HANDOFF，无自动后继。
+- **2026-12-04 20:31 / Codex / GAVIS非侵入兼容补充**：两处运行桥接完成原7500步与199帧RGB/UQ，三产物及探针A/B齐全；存档字段/RGB精确、UQ重建非逐位一致，首次断言及诊断日志失败保留，不宣称零漂移。175源文件和两旧文件保护通过，52项新封印回验同hash，桌面仅补充报告，全部本任务进程退出，仅更新HANDOFF，无自动后继。
 
 - **2026-12-04 15:30 / Codex / 必经前缀质量核算**：冻结103原R请求→10数值问题，全取；保存43违规见证核验，7问题得到全动作域RN32桥接的非零原生界，8原生区间（5非零、2原有U0、1平凡），实数区间未建立。L/U很松；A=7/B=0/C=3，普通仿射逆像同信息逐式覆盖，无净省工或独立新原理。P1首次目标端点语义阻断后修正，P2独审PASS。新求解/几何搜索/计划/权限/GPU均0，仅只读算术；停止无后继，旧投稿C不变。
 
